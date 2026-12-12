@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: auth
+    app.kubernetes.io/part-of: shiftify
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: auth
+        app.kubernetes.io/part-of: shiftify
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: auth
+          image: "{{ .Values.image.repository }}:{{ required "set image.tag" .Values.image.tag }}"
+          ports:
+            - name: health
+              containerPort: 8080
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=60"
+            - name: AUTH_KAFKA_BOOTSTRAP_SERVERS
+              value: {{ .Values.kafka.bootstrapServers | quote }}
+            - name: AUTH_KAFKA_GROUP_ID
+              value: {{ .Values.kafka.groupId | quote }}
+            - name: AUTH_EMPLOYEE_TOPIC
+              value: {{ .Values.kafka.employeeTopic | quote }}
+            - name: AUTH_KEYCLOAK_BASE_URL
+              value: {{ .Values.keycloak.baseUrl | quote }}
+            - name: AUTH_KEYCLOAK_REALM
+              value: {{ .Values.keycloak.realm | quote }}
+            - name: AUTH_KEYCLOAK_CLIENT_ID
+              value: {{ .Values.keycloak.clientId | quote }}
+            - name: AUTH_KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keycloak.secretName }}
+                  key: {{ .Values.keycloak.secretKey }}
+            - name: AUTH_KEYCLOAK_INVITATION_CLIENT_ID
+              value: {{ required "set keycloak.invitationClientId" .Values.keycloak.invitationClientId | quote }}
+            - name: AUTH_KEYCLOAK_INVITATION_REDIRECT_URI
+              value: {{ required "set keycloak.invitationRedirectUri" .Values.keycloak.invitationRedirectUri | quote }}
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
+            timeoutSeconds: 3
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

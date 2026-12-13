@@ -54,5 +54,5 @@ Account creation is idempotent through the deterministic username. Once the invi
 Create an employee through staff, then check for one Keycloak account with the employee and organization claims and a password setup invitation. Replay the same event and confirm that the account and accepted invitation are reused. The focused service tests exercise the normal Admin API sequence, recovery after an invitation failure, rejection of an identity from another tenant, which Keycloak errors are retried and which skip the record, and that fields of `employee.created` that auth doesn't use are ignored.
 
 ## TODO
-- Metrics and tracing, ConfigMap live reload, CI.
+- Metrics and tracing, ConfigMap live reload.
 - A dead-letter topic for skipped records instead of only a log line.

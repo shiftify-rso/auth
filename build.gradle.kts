@@ -2,7 +2,7 @@ import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
     java
-    id("org.springframework.boot") version "4.0.10"
+    id("org.springframework.boot") version "4.2.0"
 }
 
 group = "org.shiftify"

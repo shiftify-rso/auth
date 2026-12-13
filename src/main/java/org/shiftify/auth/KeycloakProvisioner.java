@@ -14,7 +14,7 @@ import java.net.http.HttpClient;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
@@ -24,6 +24,9 @@ class KeycloakProvisioner {
     private static final String INVITE_SENT = "shiftify_invite_event_id";
     private static final ParameterizedTypeReference<List<Identity>> IDENTITIES = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<Map<String, Object>> ROLE = new ParameterizedTypeReference<>() {};
+    private static final Set<Integer> REJECTED = Set.of(400, 409);
+    // Keycloak 26.8.2+: admin API calls need this scope's audience in the token.
+    private static final String ADMIN_API_SCOPE = "kc-admin-api";
     private final RestClient rest;
     private final KeycloakConfiguration config;
 
@@ -35,12 +38,21 @@ class KeycloakProvisioner {
         rest = RestClient.builder().baseUrl(config.baseUrl().toString()).requestFactory(factory).build();
     }
 
+    /**
+     * @throws ProvisioningRejected when a retry can't help: Keycloak answered 400 or 409, or the user belongs to
+     *                              another employee. Other failures (Keycloak down, 5xx, missing rights) are retried.
+     */
     void provision(EmployeeCreated event) {
         try {
             provision(event, token());
         } catch (RestClientResponseException failure) {
             // Keycloak response bodies can contain identity data. Report only the status.
-            throw new IllegalStateException("Keycloak provisioning returned HTTP " + failure.getStatusCode().value());
+            var status = failure.getStatusCode().value();
+            var message = "Keycloak provisioning returned HTTP " + status;
+            if (REJECTED.contains(status)) {
+                throw new ProvisioningRejected(message);
+            }
+            throw new IllegalStateException(message);
         }
     }
 
@@ -56,16 +68,18 @@ class KeycloakProvisioner {
                 }
                 // A concurrent retry can win creation. Verify ownership before modifying the user.
             }
-            identity = Objects.requireNonNull(findUser(token, username),
-                    "Keycloak user could not be found after create or conflict");
+            identity = findUser(token, username);
+            if (identity == null) {
+                throw new ProvisioningRejected("The employee's email belongs to another Keycloak user");
+            }
         }
         Map<String, List<String>> attributes = identity.attributes() == null ? Map.of() : identity.attributes();
         if (!List.of(event.orgId()).equals(attributes.get(ORG_ID))
                 || !List.of(event.employeeId().toString()).equals(attributes.get(EMPLOYEE_ID))) {
-            throw new IllegalStateException("Existing Keycloak identity does not match the employee");
+            throw new ProvisioningRejected("Existing Keycloak identity does not match the employee");
         }
         if (identity.email() != null && !event.email().equals(identity.email())) {
-            throw new IllegalStateException("Existing Keycloak identity does not match the employee email");
+            throw new ProvisioningRejected("Existing Keycloak identity does not match the employee email");
         }
         if (attributes.containsKey(INVITE_SENT)) {
             if (identity.email() == null) {
@@ -106,6 +120,7 @@ class KeycloakProvisioner {
         form.add("grant_type", "client_credentials");
         form.add("client_id", config.clientId());
         form.add("client_secret", config.clientSecret());
+        form.add("scope", ADMIN_API_SCOPE);
         var response = rest.post()
                 .uri("/realms/{realm}/protocol/openid-connect/token", config.realm())
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -128,7 +143,7 @@ class KeycloakProvisioner {
         }
         if (users.size() != 1 || !username.equals(users.getFirst().username())
                 || users.getFirst().id() == null) {
-            throw new IllegalStateException("Keycloak returned an ambiguous employee identity");
+            throw new ProvisioningRejected("Keycloak returned an ambiguous employee identity");
         }
         return users.getFirst();
     }

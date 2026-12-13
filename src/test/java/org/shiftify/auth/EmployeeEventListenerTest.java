@@ -29,6 +29,15 @@ class EmployeeEventListenerTest {
     }
 
     @Test
+    void ignoresFieldsItDoesNotUse() {
+        var value = json.writeValueAsString(event).replaceFirst("\\{", "{\"seniority\":\"junior\",\"skill_ids\":[],");
+
+        listener.consume(record("employee.created", event.employeeId().toString(), value));
+
+        verify(provisioner).provision(event);
+    }
+
+    @Test
     void skipsFutureEventTypesAndTombstones() {
         listener.consume(record("employee.updated", event.employeeId().toString(), "{}"));
         listener.consume(record(null, event.employeeId().toString(), null));

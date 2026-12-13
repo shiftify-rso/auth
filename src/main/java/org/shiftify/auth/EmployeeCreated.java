@@ -1,11 +1,14 @@
 package org.shiftify.auth;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+/** The fields of staff's employee.created v1 that auth needs; it ignores the others. */
+@JsonIgnoreProperties(ignoreUnknown = true)
 record EmployeeCreated(
         @JsonProperty("event_id") UUID eventId,
         @JsonProperty("org_id") String orgId,

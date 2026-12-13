@@ -27,6 +27,10 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.jar {
+    enabled = false
+}
+
 tasks.test {
     useJUnitPlatform()
 }

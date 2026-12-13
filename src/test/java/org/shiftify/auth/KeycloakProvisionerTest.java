@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KeycloakProvisionerTest {
     private static final String USERS = "/auth/admin/realms/dev/users";
@@ -34,6 +35,7 @@ class KeycloakProvisionerTest {
     private volatile int invites;
     private volatile int roleMappings;
     private boolean rejectFirstInvite;
+    private int createStatus = 201;
 
     @BeforeEach
     void start() throws IOException {
@@ -84,10 +86,33 @@ class KeycloakProvisionerTest {
         var foreign = new EmployeeCreated(UUID.randomUUID(), "org-b", event.employeeId(), event.name(),
                 event.email(), "admin", List.of());
 
-        assertThrows(IllegalStateException.class, () -> provisioner.provision(foreign));
+        assertThrows(ProvisioningRejected.class, () -> provisioner.provision(foreign));
         assertEquals(1, creates);
         assertEquals(1, roleMappings);
         assertEquals(1, invites);
+    }
+
+    @Test
+    void rejectsAnEmailThatBelongsToAnotherKeycloakUser() {
+        createStatus = 409;
+
+        assertThrows(ProvisioningRejected.class, () -> provisioner.provision(event));
+        assertEquals(0, invites);
+    }
+
+    @Test
+    void rejectsWhatKeycloakRefusesAsInvalid() {
+        createStatus = 400;
+
+        assertThrows(ProvisioningRejected.class, () -> provisioner.provision(event));
+    }
+
+    @Test
+    void retriesWhenKeycloakFails() {
+        createStatus = 503;
+
+        var failure = assertThrows(RuntimeException.class, () -> provisioner.provision(event));
+        assertEquals(IllegalStateException.class, failure.getClass());
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -95,13 +120,17 @@ class KeycloakProvisionerTest {
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
             if (path.endsWith("/protocol/openid-connect/token")) {
+                var form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                assertTrue(form.contains("scope=kc-admin-api"), form);
                 respond(exchange, 200, "{\"access_token\":\"test-token\"}");
             } else if (USERS.equals(path) && "GET".equals(method)) {
                 respond(exchange, 200, user == null ? "[]" : "[" + user + "]");
             } else if (USERS.equals(path) && "POST".equals(method)) {
                 creates++;
-                user = ((ObjectNode) read(exchange)).put("id", "user-1");
-                respond(exchange, 201, null);
+                if (createStatus == 201) {
+                    user = ((ObjectNode) read(exchange)).put("id", "user-1");
+                }
+                respond(exchange, createStatus, null);
             } else if ((ROLES + "employee").equals(path)) {
                 respond(exchange, 200, "{\"id\":\"role-1\",\"name\":\"employee\"}");
             } else if ((USERS + "/user-1/role-mappings/realm").equals(path)) {

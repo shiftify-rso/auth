@@ -1,6 +1,7 @@
 package org.shiftify.auth;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,10 +62,21 @@ class ConsumerErrors {
     DefaultErrorHandler employeeEventsErrorHandler() {
         var log = LoggerFactory.getLogger(EmployeeEventListener.class);
         var handler = new DefaultErrorHandler((record, error) ->
-                log.error("Skipped invalid employee event at {}-{} offset {}",
-                        record.topic(), record.partition(), record.offset()),
+                log.error("Skipped employee event at {}-{} offset {}: {}", record.topic(), record.partition(),
+                        record.offset(), reason(error)),
                 new FixedBackOff(5_000, FixedBackOff.UNLIMITED_ATTEMPTS));
-        handler.addNotRetryableExceptions(EmployeeEventListener.InvalidEmployeeEvent.class);
+        handler.addNotRetryableExceptions(EmployeeEventListener.InvalidEmployeeEvent.class,
+                ProvisioningRejected.class);
+        handler.setRetryListeners((record, error, attempt) ->
+                log.warn("Employee event at {}-{} offset {} failed, attempt {}; retrying in 5 s: {}", record.topic(),
+                        record.partition(), record.offset(), attempt, reason(error)));
         return handler;
+    }
+
+    private static @Nullable String reason(@Nullable Exception error) {
+        if (error == null) {
+            return null;
+        }
+        return (error.getCause() != null ? error.getCause() : error).getMessage();
     }
 }

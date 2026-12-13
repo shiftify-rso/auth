@@ -1,0 +1,2 @@
+# AKS (Argo CD). The image digest is managed by Argo CD Image Updater; set keycloak.invitationRedirectUri to the
+# public web URL. One replica: the topic has one partition.

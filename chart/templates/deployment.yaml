@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "auth.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "auth.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "auth.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: auth
+          image: {{ include "auth.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - {name: health, containerPort: 8080}
+          env:
+            - {name: AUTH_KAFKA_BOOTSTRAP_SERVERS, value: {{ .Values.kafka.bootstrapServers | quote }}}
+            - {name: AUTH_KAFKA_GROUP_ID, value: {{ .Values.kafka.groupId | quote }}}
+            - {name: AUTH_EMPLOYEE_TOPIC, value: {{ .Values.kafka.employeeTopic | quote }}}
+            - {name: AUTH_KEYCLOAK_BASE_URL, value: {{ .Values.keycloak.baseUrl | quote }}}
+            - {name: AUTH_KEYCLOAK_REALM, value: {{ .Values.keycloak.realm | quote }}}
+            - {name: AUTH_KEYCLOAK_CLIENT_ID, value: {{ .Values.keycloak.clientId | quote }}}
+            - name: AUTH_KEYCLOAK_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: {{ .Values.keycloak.secretName }}, key: {{ .Values.keycloak.secretKey }}}}
+            - {name: AUTH_KEYCLOAK_INVITATION_CLIENT_ID, value: {{ .Values.keycloak.invitationClientId | quote }}}
+            - name: AUTH_KEYCLOAK_INVITATION_REDIRECT_URI
+              value: {{ required "Set keycloak.invitationRedirectUri to the web app's URL" .Values.keycloak.invitationRedirectUri | quote }}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: health}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: health}
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: health}
+            timeoutSeconds: 3
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}

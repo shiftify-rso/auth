@@ -1,6 +1,0 @@
-image:
-  repository: shiftify/auth
-  tag: dev
-keycloak:
-  invitationClientId: web
-  invitationRedirectUri: http://localhost/

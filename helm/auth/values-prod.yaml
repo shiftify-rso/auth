@@ -1,5 +1,0 @@
-image:
-  repository: ghcr.io/shiftify-rso/auth
-  tag: ""
-keycloak:
-  realm: shiftify-prod

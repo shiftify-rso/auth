@@ -1,0 +1,24 @@
+# Defaults; values-dev.yaml (kind, applied by Tilt) and values-prod.yaml (AKS, applied by Argo CD) override them.
+image:
+  repository: ghcr.io/shiftify-rso/auth
+  tag: '' # defaults to the chart's appVersion; prod deploys by digest via Argo CD Image Updater
+  digest: ''
+  pullPolicy: IfNotPresent
+
+kafka:
+  bootstrapServers: kafka-kafka-bootstrap.platform.svc:9092
+  groupId: auth-employee-provisioner-v1
+  employeeTopic: staff.employee.v1
+
+keycloak:
+  baseUrl: http://keycloak-service.platform.svc:8080/auth
+  realm: shiftify-prod
+  clientId: auth-provisioner
+  secretName: auth-provisioner # key client-secret; in dev created by infra's scripts/dev-secrets.sh
+  secretKey: client-secret
+  invitationClientId: web
+  invitationRedirectUri: '' # where Keycloak sends the user after setting the password: the web app's URL
+
+resources:
+  requests: {cpu: 100m, memory: 192Mi}
+  limits: {memory: 512Mi}

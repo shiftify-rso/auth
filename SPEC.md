@@ -12,7 +12,7 @@
 Production tenant layout and identity updates remain open.
 
 ## Owned data
-Keycloak stores the identity, realm role and the `org_id`, `employee_id`, `department_ids` and `role` attributes. Development realm mappers expose them to the application. The adapter verifies both identity attributes before reusing a user. A successful invite is marked on that user with the originating event ID.
+Keycloak stores the identity, realm role and the `org_id`, `employee_id`, `department_ids` and `role` attributes. infra's realm declares them in the user profile (Keycloak drops undeclared attributes) and maps them into access tokens. The adapter verifies both identity attributes before reusing a user. A successful invite is marked on that user with the originating event ID.
 
 ## API
 Actuator liveness and readiness endpoints. Readiness includes broker availability. No application HTTP API.
@@ -26,11 +26,11 @@ Actuator liveness and readiness endpoints. Readiness includes broker availabilit
 | Needs | From | Mechanism | Protocol |
 |---|---|---|---|
 | Employee creation | staff | Consumer group `auth-employee-provisioner-v1` | Kafka |
-| Identity provisioning and invite | Keycloak | Client credentials, then Admin API | HTTP |
+| Identity provisioning and invite | Keycloak | Client credentials with scope `kc-admin-api` (required by the Admin API since Keycloak 26.8.2), then Admin API | HTTP |
 
 ## Failure behaviour
 
-If Keycloak is unavailable, the consumer retries the same record every five seconds without committing past it. Invalid create records are logged by topic, partition and offset and skipped. Other event types and tombstones are ignored by this slice.
+If Keycloak is unavailable or fails (5xx, timeouts, missing rights or realm objects), the consumer retries the same record every five seconds without committing past it. Records that can never succeed are logged by topic, partition, offset and reason, then skipped so they don't block later employees: invalid create records, Keycloak answering 400 or 409 (for example an email that already belongs to another Keycloak user), and a user that belongs to another employee or organization. Other event types and tombstones are ignored by this slice.
 
 Account creation is idempotent through the deterministic username. Once the invitation marker is stored, replay skips role assignment and invitation. If Keycloak sends mail but the subsequent marker write fails, retry can resend the invitation. Kafka and SMTP do not provide a shared transaction. A general event inbox for future update and delete events is still pending.
 
@@ -51,4 +51,8 @@ Account creation is idempotent through the deterministic username. Once the invi
 
 ## Acceptance tests
 
-Create an employee through staff, then check for one Keycloak account with the employee and organization claims and a password setup invitation. Replay the same event and confirm that the account and accepted invitation are reused. The focused service tests exercise the normal Admin API sequence, recovery after an invitation failure and rejection of an identity from another tenant.
+Create an employee through staff, then check for one Keycloak account with the employee and organization claims and a password setup invitation. Replay the same event and confirm that the account and accepted invitation are reused. The focused service tests exercise the normal Admin API sequence, recovery after an invitation failure, rejection of an identity from another tenant, which Keycloak errors are retried and which skip the record, and that fields of `employee.created` that auth doesn't use are ignored.
+
+## TODO
+- Metrics and tracing, ConfigMap live reload, CI.
+- A dead-letter topic for skipped records instead of only a log line.

@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: auth
+  kafka:
+    bootstrap-servers: ${AUTH_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${AUTH_KAFKA_GROUP_ID:auth-employee-provisioner-v1}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+      log-container-config: false
+
+shiftify:
+  events:
+    employee-topic: ${AUTH_EMPLOYEE_TOPIC:staff.employee.v1}
+  keycloak:
+    base-url: ${AUTH_KEYCLOAK_BASE_URL:http://localhost/auth}
+    realm: ${AUTH_KEYCLOAK_REALM:shiftify-dev}
+    client-id: ${AUTH_KEYCLOAK_CLIENT_ID:auth-provisioner}
+    client-secret: ${AUTH_KEYCLOAK_CLIENT_SECRET}
+    invitation-client-id: ${AUTH_KEYCLOAK_INVITATION_CLIENT_ID:web}
+    invitation-redirect-uri: ${AUTH_KEYCLOAK_INVITATION_REDIRECT_URI:http://localhost/}
+    connect-timeout: 5s
+    request-timeout: 10s
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,kafkaBroker
+  endpoints:
+    web:
+      exposure:
+        include: health

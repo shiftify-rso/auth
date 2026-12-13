@@ -28,5 +28,8 @@ Create an employee through staff (`bash scripts/smoke-kind.sh` in `staff`, or th
 ## Configuration
 Settings, defaults and sources: [SPEC.md → Config & secrets](SPEC.md#config--secrets). Chart values: `image.repository`/`tag`/`digest`, `kafka.*`, `keycloak.*` (realm, client, Secret name and key, invite redirect) and `resources`. The JVM uses at most 75% of the container's memory limit.
 
+## CI
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml): every PR runs `./gradlew test bootJar`. On `main` and `vX.Y.Z` tags it then builds the image, stops if Trivy finds a critical vulnerability with a fix available, pushes `ghcr.io/shiftify-rso/auth:<commit sha>` (plus the version on tags), and attaches an SPDX SBOM (Syft); image and SBOM are signed with cosign (keyless, GitHub OIDC). Dependabot opens weekly grouped update PRs. Nothing deploys from CI: Argo CD will pull new `main` images (AGENTS.md → CI).
+
 ## License
 [Apache-2.0](LICENSE)
